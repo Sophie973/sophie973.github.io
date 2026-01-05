@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>弹性优先级管理器 | 菲的专注工具</title>
+    <style>
+        /* 重置和基础样式 */
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif; }
+        body { 
+            background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%); 
+            color: #333; 
+            padding: 20px; 
+            max-width: 1400px; 
+            margin: auto;
+            line-height: 1.6;
+            min-height: 100vh;
+        }
+        
+        /* 头部样式 */
+        header { 
+            text-align: center; 
+            margin-bottom: 30px; 
+            padding-bottom: 15px;
+            border-bottom: 2px solid rgba(52, 152, 219, 0.2);
+            position: relative;
+        }
+        h1 { 
+            color: #2c3e50; 
+            font-size: 2.5rem; 
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 15px;
+        }
+        h1::before {
+            content: "🌲";
+            font-size: 2.8rem;
+        }
+        .subtitle { 
+            color: #7f8c8d; 
+            font-size: 1.1rem;
+            max-width: 600px;
+            margin: 0 auto;
+            line-height: 1.5;
+        }
+        
+        /* 主容器 - 使用Grid布局确保稳定性 */
+        .container { 
+            display: grid;
+            grid-template-columns: 1fr 1fr 0.75fr; /* 第三栏比前两栏窄25% */
+            gap: 25px;
+            margin-top: 20px;
+        }
+        
+        /* 通用列样式 */
+        .column { 
+            background: white; 
+            border-radius: 16px; 
+            padding: 25px;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.08);
+            border-top: 5px solid;
+            display: flex;
+            flex-direction: column;
+            min-height: 550px;
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        .column:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 12px 25px rgba(0,0,0,0.12);
+        }
+        
+        /* 各列特定的边框颜色 */
+        #core { border-color: #3498db; }
+        #inbox { border-color: #e67e22; }
+        #done { border-color: #27ae60; }
+        
+        /* 列标题样式 */
+        .column h2 { 
+            font-size: 1.5rem; 
+            margin-bottom: 15px; 
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            color: #2c3e50;
+            font-weight: 600;
+        }
+        .column h2 span { 
+            background: #eee; 
+            border-radius: 50%; 
+            width: 32px; 
+            height: 32px; 
+            display: inline-flex; 
+            align-items: center; 
+            justify-content: center; 
+            font-size: 1rem;
+            font-weight: bold;
+        }
+        
+        /* 列描述文字 */
+        .column-desc {
+            color: #666; 
+            font-size: 0.95rem; 
+            margin-bottom: 20px;
+            line-height: 1.5;
+            padding: 12px;
+            background: #f9f9f9;
+            border-radius: 8px;
+            border-left: 3px solid #ddd;
+        }
+        #core .column-desc { border-left-color: #3498db; }
+        #inbox .column-desc { border-left-color: #e67e22; }
+        #done .column-desc { border-left-color: #27ae60; }
+        
+        /* 任务输入框 */
+        .task-input { 
+            width: 100%; 
+            padding: 14px 18px; 
+            border: 2px solid #e0e0e0; 
+            border-radius: 10px; 
+            margin-bottom: 15px; 
+            font-size: 1rem;
+            transition: all 0.3s;
+            background: #fcfcfc;
+        }
+        .task-input:focus { 
+            outline: none; 
+            border-color: #3498db;
+            box-shadow: 0 0 0 4px rgba(52, 152, 219, 0.15);
+            background: white;
+        }
+        
+        /* 添加按钮样式 */
+        .btn-add { 
+            background: linear-gradient(135deg, #27ae60 0%, #2ecc71 100%);
+            color: white; 
+            border: none; 
+            padding: 12px 24px; 
+            border-radius: 10px; 
+            cursor: pointer; 
+            font-size: 1rem; 
+            transition: all 0.3s;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 12px rgba(39, 174, 96, 0.3);
+        }
+        .btn-add:hover { 
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(39, 174, 96, 0.4);
+        }
+        
+        /* 图标按钮样式 */
+        .btn-icon {
+            width: 38px;
+            height: 38px;
+            padding: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            border-radius: 8px;
+            border: none;
+            cursor: pointer;
+            transition: all 0.2s;
+            background: #f1f8ff;
+            color: #3498db;
+        }
+        .btn-icon:hover {
+            transform: scale(1.15);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+        }
+        
+        /* 不同功能的图标按钮颜色 */
+        .btn-move.core-to-done { background: #e8f7ef; color: #27ae60; }
+        .btn-move.core-to-inbox { background: #fff4e6; color: #e67e22; }
+        .btn-move.inbox-to-core { background: #fff8e1; color: #f1c40f; }
+        .btn-move.inbox-to-done { background: #e8f7ef; color: #27ae60; }
+        .btn-move.done-to-inbox { background: #f1f8ff; color: #3498db; }
+        .btn-delete-icon { 
+            background: #ffeaea; 
+            color: #e74c3c;
+        }
+        
+        /* 调整控制按钮容器 */
+        .controls { 
+            display: flex; 
+            gap: 8px; 
+            flex-shrink: 0;
+        }
+        
+        /* 任务列表区域 */
+        .task-list { 
+            flex-grow: 1;
+            list-style: none; 
+            margin-top: 10px;
+            overflow-y: auto;
+            max-height: 380px;
+            padding-right: 5px;
+        }
+        
+        /* 任务项样式 */
+        .task-item { 
+            background: #f8f9fa; 
+            margin-bottom: 12px; 
+            padding: 16px; 
+            border-radius: 10px; 
+            border-left: 5px solid #3498db;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            transition: all 0.2s;
+            animation: fadeIn 0.3s ease-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .task-item:hover { 
+            transform: translateY(-3px); 
+            box-shadow: 0 5px 12px rgba(0,0,0,0.1);
+            background: white;
+        }
+        .task-item.inbox { border-left-color: #e67e22; }
+        .task-item.done { 
+            border-left-color: #27ae60; 
+            background: #f1f8f1;
+            opacity: 0.9;
+        }
+        .task-text { 
+            flex-grow: 1; 
+            word-break: break-word;
+            padding-right: 15px;
+            font-size: 1.05rem;
+        }
+        
+        /* 使用说明区域 */
+        .instructions {
+            background: white;
+            border: 1px solid #e3e8ee;
+            border-radius: 12px;
+            padding: 28px;
+            margin-top: 35px;
+            font-size: 1rem;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+            border-left: 5px solid #9b59b6;
+        }
+        .instructions h3 { 
+            color: #2c3e50; 
+            margin-bottom: 18px; 
+            font-size: 1.4rem;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .instructions h3::before {
+            content: "📌";
+            font-size: 1.5rem;
+        }
+        .instructions ul {
+            padding-left: 22px;
+            margin-bottom: 20px;
+        }
+        .instructions li {
+            margin-bottom: 10px;
+            line-height: 1.6;
+            position: relative;
+            padding-left: 5px;
+        }
+        .instructions li::marker {
+            color: #3498db;
+            font-weight: bold;
+        }
+        
+        /* 统计信息 */
+        .stats {
+            display: flex;
+            justify-content: space-around;
+            margin-top: 25px;
+            font-size: 1rem;
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+        }
+        .stat-item {
+            text-align: center;
+            flex: 1;
+        }
+        .stat-value {
+            display: block;
+            font-size: 2.2rem;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+        .stat-label {
+            color: #7f8c8d;
+            font-size: 0.95rem;
+        }
+        #total-tasks-value { color: #3498db; }
+        #done-count-value { color: #27ae60; }
+        #core-count-value { color: #e67e22; }
+        
+        /* 空状态提示 */
+        .empty-state {
+            text-align: center;
+            color: #bdc3c7;
+            padding: 50px 20px;
+            font-style: italic;
+            font-size: 1.1rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 15px;
+        }
+        .empty-state::before {
+            font-size: 3rem;
+            opacity: 0.5;
+        }
+        #core-empty::before { content: "✨"; }
+        #inbox-empty::before { content: "📥"; }
+        #done-empty::before { content: "🎯"; }
+        
+        /* 页脚 */
+        footer { 
+            text-align: center; 
+            margin-top: 40px; 
+            color: #95a5a6; 
+            font-size: 0.95rem;
+            padding-top: 25px;
+            border-top: 1px solid rgba(236, 240, 241, 0.8);
+        }
+        
+        /* 响应式设计 */
+        @media (max-width: 1100px) {
+            .container {
+                grid-template-columns: 1fr 1fr; /* 两列布局 */
+                grid-template-rows: auto auto;
+            }
+            
+            #done {
+                grid-column: span 2; /* 完成区占据两列宽度 */
+            }
+        }
+        
+        @media (max-width: 750px) {
+            .container {
+                grid-template-columns: 1fr; /* 单列布局 */
+            }
+            
+            #done {
+                grid-column: span 1;
+            }
+            
+            body {
+                padding: 15px;
+            }
+            
+            .column {
+                min-height: 450px;
+            }
+            
+            .stats {
+                flex-direction: column;
+                gap: 20px;
+            }
+            
+            h1 {
+                font-size: 2rem;
+                flex-direction: column;
+                gap: 10px;
+            }
+        }
+        
+        /* 滚动条美化 */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #c1c1c1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #a8a8a8;
+        }
+        
+        /* 提示文字样式 */
+        .hint {
+            font-size: 0.9rem;
+            color: #95a5a6;
+            text-align: center;
+            margin-top: 15px;
+            padding: 10px;
+            background: rgba(236, 240, 241, 0.5);
+            border-radius: 8px;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>弹性优先级管理器</h1>
+        <p class="subtitle">菲的专注工具 · 三栏动态工作流 · 数据自动保存在本地浏览器</p>
+    </header>
+
+    <div class="container">
+        <!-- 第一栏：今日核心池 -->
+        <div class="column" id="core">
+            <h2><span>1</span> 今日核心池</h2>
+            <p class="column-desc">每天早晨选定最重要的1-3件事，专注完成它们。</p>
+            <input type="text" class="task-input" id="core-input" placeholder="例如：完成季度报告初稿" autocomplete="off">
+            <button class="btn btn-add" onclick="addTask('core')">
+                <span style="font-size: 1.2rem;">+</span> 添加到核心池
+            </button>
+            <ul class="task-list" id="core-list"></ul>
+            <div class="empty-state" id="core-empty">✨ 核心池是空的，添加今天最重要的任务吧</div>
+            <div class="hint">提示：核心池最多容纳3个任务</div>
+        </div>
+
+        <!-- 第二栏：临时收容站 -->
+        <div class="column" id="inbox">
+            <h2><span>2</span> 临时收容站</h2>
+            <p class="column-desc">任何新任务先丢到这里，稍后处理。防止打断当前工作。</p>
+            <input type="text" class="task-input" id="inbox-input" placeholder="例如：同事的临时需求" autocomplete="off">
+            <button class="btn btn-add" onclick="addTask('inbox')">
+                <span style="font-size: 1.2rem;">+</span> 添加到收容站
+            </button>
+            <ul class="task-list" id="inbox-list"></ul>
+            <div class="empty-state" id="inbox-empty">📥 收容站是空的，突发任务会出现在这里</div>
+        </div>
+
+        <!-- 第三栏：完成区（较窄） -->
+        <div class="column" id="done">
+            <h2><span>3</span> 完成区</h2>
+            <p class="column-desc">每完成一项，就移到这里庆祝 ✅ 积累成就感。</p>
+            <ul class="task-list" id="done-list"></ul>
+            <div class="empty-state" id="done-empty">🎯 完成的任务会显示在这里，每项都是你的成就</div>
+        </div>
+    </div>
+
+    <div class="stats">
+        <div class="stat-item">
+            <span class="stat-value" id="total-tasks-value">0</span>
+            <span class="stat-label">总任务数</span>
+        </div>
+        <div class="stat-item">
+            <span class="stat-value" id="done-count-value">0</span>
+            <span class="stat-label">今日完成</span>
+        </div>
+        <div class="stat-item">
+            <span class="stat-value" id="core-count-value">0</span>
+            <span class="stat-label">核心任务</span>
+        </div>
+    </div>
+
+    <div class="instructions">
+        <h3>使用规则（请严格遵守！）</h3>
+        <ul>
+            <li><strong>核心池最多三件事</strong>：超过时需先完成或移回收容站，保持专注。</li>
+            <li><strong>新任务先进入收容站</strong>：除非是"火灾级"紧急，否则不允许直接进入核心池。</li>
+            <li><strong>完成核心任务后</strong>：可以从收容站挑选一项补位到核心池，保持核心池总有任务。</li>
+            <li><strong>每天下班前</strong>：清点收容站，将任务分类为"明日核心"、"可委派"或"可删除"。</li>
+            <li><strong>数据自动保存</strong>：关闭页面后再次打开，任务依然存在（数据保存在你的浏览器中）。</li>
+        </ul>
+        <p><strong>提示</strong>：每天早晨花5分钟规划核心池，你会感受到对工作更强的掌控感。</p>
+    </div>
+
+    <footer>
+        <p>为 菲 设计的专注工具 · 设计者：小树 · 版本 2.1 · 数据存储在您的本地浏览器中</p>
+        <p style="margin-top: 8px; font-size: 0.85rem;">图标说明：✓=完成，⭐=升为核心，↔=移动，↩=退回，🗑=删除</p>
+    </footer>
+
+    <script>
+        // 从本地存储加载任务，或初始化空对象
+        let tasks = JSON.parse(localStorage.getItem('priorityTasks')) || {
+            core: [],
+            inbox: [],
+            done: []
+        };
+
+        // 页面加载时渲染所有任务
+        document.addEventListener('DOMContentLoaded', function() {
+            renderAll();
+            updateStats();
+            
+            // 添加快捷键支持：回车添加任务
+            document.querySelectorAll('.task-input').forEach(input => {
+                input.addEventListener('keypress', function(e) {
+                    if (e.key === 'Enter') {
+                        const column = this.id.split('-')[0];
+                        addTask(column);
+                    }
+                });
+            });
+            
+            // 显示欢迎提示（仅首次使用）
+            if (!localStorage.getItem('welcomeShown')) {
+                setTimeout(() => {
+                    alert('欢迎使用弹性优先级管理器！\n\n🎯 核心池最多放3件事\n📥 新任务先放收容站\n✅ 点击图标按钮操作任务\n\n数据会自动保存在你的浏览器中。');
+                    localStorage.setItem('welcomeShown', 'true');
+                }, 800);
+            }
+        });
+
+        // 添加任务函数
+        function addTask(column) {
+            const input = document.getElementById(`${column}-input`);
+            const text = input.value.trim();
+            
+            if (!text) {
+                alert('请输入任务内容');
+                input.focus();
+                return;
+            }
+            
+            // 检查核心池是否已满（最多3个）
+            if (column === 'core' && tasks.core.length >= 3) {
+                const moveToInbox = confirm('核心池已满（最多3件事）。\n\n这个任务要放到收容站吗？\n点击"确定"放入收容站，点击"取消"则不添加。');
+                if (moveToInbox) {
+                    tasks.inbox.push({ text, id: Date.now() + Math.random() });
+                    saveAndRender();
+                }
+                input.value = '';
+                return;
+            }
+            
+            tasks[column].push({ text, id: Date.now() + Math.random() });
+            input.value = '';
+            input.focus();
+            saveAndRender();
+        }
+
+        // 移动任务函数
+        function moveTask(taskId, fromColumn, toColumn) {
+            const taskIndex = tasks[fromColumn].findIndex(task => task.id === taskId);
+            if (taskIndex === -1) return;
+            
+            const [task] = tasks[fromColumn].splice(taskIndex, 1);
+            tasks[toColumn].push(task);
+            
+            // 如果核心池超过3个，自动将最老的一个移到收容站
+            if (toColumn === 'core' && tasks.core.length > 3) {
+                const movedTask = tasks.core.shift();
+                tasks.inbox.unshift(movedTask);
+            }
+            
+            saveAndRender();
+        }
+
+        // 删除任务函数
+        function deleteTask(taskId, column) {
+            if (!confirm('确定要删除这个任务吗？')) return;
+            
+            tasks[column] = tasks[column].filter(task => task.id !== taskId);
+            saveAndRender();
+        }
+
+        // 保存到本地存储并重新渲染界面
+        function saveAndRender() {
+            localStorage.setItem('priorityTasks', JSON.stringify(tasks));
+            renderAll();
+            updateStats();
+        }
+
+        // 渲染所有任务列表
+        function renderAll() {
+            renderColumn('core');
+            renderColumn('inbox');
+            renderColumn('done');
+        }
+
+        // 渲染单个任务列
+        function renderColumn(column) {
+            const list = document.getElementById(`${column}-list`);
+            const emptyState = document.getElementById(`${column}-empty`);
+            
+            list.innerHTML = '';
+            
+            if (tasks[column].length === 0) {
+                emptyState.style.display = 'flex';
+                return;
+            }
+            
+            emptyState.style.display = 'none';
+            
+            tasks[column].forEach(task => {
+                const li = document.createElement('li');
+                li.className = `task-item ${column}`;
+                
+                // 根据所在列显示不同的操作按钮（纯图标版）
+                let buttonsHtml = '';
+                if (column === 'core') {
+                    buttonsHtml = `
+                        <button class="btn-icon btn-move core-to-done" title="标记为已完成" onclick="moveTask(${task.id}, 'core', 'done')">✓</button>
+                        <button class="btn-icon btn-move core-to-inbox" title="移到收容站" onclick="moveTask(${task.id}, 'core', 'inbox')">↔</button>
+                    `;
+                } else if (column === 'inbox') {
+                    buttonsHtml = `
+                        <button class="btn-icon btn-move inbox-to-core" title="升为核心任务" onclick="moveTask(${task.id}, 'inbox', 'core')">⭐</button>
+                        <button class="btn-icon btn-move inbox-to-done" title="标记为已完成" onclick="moveTask(${task.id}, 'inbox', 'done')">✓</button>
+                    `;
+                } else if (column === 'done') {
+                    buttonsHtml = `
+                        <button class="btn-icon btn-move done-to-inbox" title="退回收容站" onclick="moveTask(${task.id}, 'done', 'inbox')">↩</button>
+                    `;
+                }
+                
+                // 删除按钮（图标版）
+                const deleteBtn = `<button class="btn-icon btn-delete-icon" title="删除任务" onclick="deleteTask(${task.id}, '${column}')">🗑</button>`;
+                
+                li.innerHTML = `
+                    <span class="task-text">${task.text}</span>
+                    <div class="controls">
+                        ${buttonsHtml}
+                        ${deleteBtn}
+                    </div>
+                `;
+                list.appendChild(li);
+            });
+        }
+
+        // 更新统计信息
+        function updateStats() {
+            const totalTasks = tasks.core.length + tasks.inbox.length + tasks.done.length;
+            document.getElementById('total-tasks-value').textContent = totalTasks;
+            document.getElementById('done-count-value').textContent = tasks.done.length;
+            document.getElementById('core-count-value').textContent = tasks.core.length;
+        }
+
+        // 可选：添加一个重置按钮功能（如果需要）
+        function resetAllTasks() {
+            if (confirm('确定要重置所有任务吗？这将会清空所有列。')) {
+                tasks = { core: [], inbox: [], done: [] };
+                saveAndRender();
+            }
+        }
+        
+        // 清空所有已完成任务
+        function clearCompletedTasks() {
+            if (tasks.done.length === 0) {
+                alert('完成区已经是空的！');
+                return;
+            }
+            
+            if (confirm(`确定要清空完成区的 ${tasks.done.length} 个已完成任务吗？`)) {
+                tasks.done = [];
+                saveAndRender();
+            }
+        }
+    </script>
+</body>
+</html>
